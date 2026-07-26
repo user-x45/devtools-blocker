@@ -1,0 +1,663 @@
+<!DOCTYPE html>
+<html lang="ja" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DevTools Anti-Debugging & Detection Playground</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        cyber: {
+                            50: '#f0fdfa',
+                            100: '#ccfbf1',
+                            500: '#14b8a6',
+                            900: '#134e4a',
+                            dark: '#0d1117',
+                            card: '#161b22',
+                            border: '#30363d'
+                        }
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace']
+                    }
+                }
+            }
+        }
+    </script>
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #0d1117;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #30363d;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #484f58;
+        }
+        .scanline {
+            background: linear-gradient(
+                to bottom,
+                rgba(255,255,255,0),
+                rgba(255,255,255,0) 50%,
+                rgba(0, 0, 0, 0.3) 50%,
+                rgba(0, 0, 0, 0.3)
+            );
+            background-size: 100% 4px;
+        }
+    </style>
+</head>
+<body class="bg-cyber-dark text-gray-200 font-sans min-h-screen flex flex-col selection:bg-teal-500 selection:text-black">
+
+    <!-- Header Navigation -->
+    <header class="border-b border-cyber-border bg-cyber-card/80 backdrop-blur sticky top-0 z-50">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <div class="flex items-center space-x-3">
+                <div class="p-2 bg-teal-500/10 border border-teal-500/30 rounded-lg text-teal-400">
+                    <i class="fa-solid fa-shield-halved text-xl"></i>
+                </div>
+                <div>
+                    <h1 class="text-lg font-bold text-white tracking-wide">DevTools Block & Detect Demo</h1>
+                    <p class="text-xs text-gray-400">開発者ツール制御・検証用セキュリティプレイグラウンド</p>
+                </div>
+            </div>
+            
+            <div class="flex items-center space-x-3">
+                <span id="global-status-badge" class="px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 flex items-center gap-2">
+                    <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                    DevTools 未検出
+                </span>
+                <button id="reset-all-btn" class="text-xs px-3 py-1.5 rounded-lg bg-gray-800 hover:bg-gray-700 text-gray-300 border border-gray-700 transition">
+                    <i class="fa-solid fa-rotate-left mr-1"></i> リセット
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content Grid -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+        <!-- Left Panel: Control Dashboard (7 cols) -->
+        <section class="lg:col-span-7 space-y-6">
+            
+            <!-- Real-time Status Card -->
+            <div class="bg-cyber-card border border-cyber-border rounded-xl p-5 shadow-lg relative overflow-hidden">
+                <div class="flex justify-between items-start mb-4">
+                    <div>
+                        <h2 class="text-sm font-semibold uppercase tracking-wider text-gray-400">リアルタイム監視ステータス</h2>
+                        <p class="text-2xl font-bold text-white mt-1" id="devtools-status-text">安全 (DevTools 非表示)</p>
+                    </div>
+                    <div id="status-icon-box" class="p-3 rounded-xl bg-emerald-500/10 text-emerald-400 text-2xl">
+                        <i class="fa-solid fa-circle-check"></i>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-3 gap-3 pt-3 border-t border-cyber-border text-center">
+                    <div class="p-2 rounded-lg bg-gray-900/50">
+                        <div class="text-xs text-gray-400">ウィンドウ差分</div>
+                        <div id="dim-diff-val" class="text-sm font-mono font-bold text-gray-200 mt-0.5">0px</div>
+                    </div>
+                    <div class="p-2 rounded-lg bg-gray-900/50">
+                        <div class="text-xs text-gray-400">検知ロジック</div>
+                        <div id="active-detectors-count" class="text-sm font-mono font-bold text-teal-400 mt-0.5">4 / 4 稼働中</div>
+                    </div>
+                    <div class="p-2 rounded-lg bg-gray-900/50">
+                        <div class="text-xs text-gray-400">最終ブロック</div>
+                        <div id="last-block-time" class="text-sm font-mono text-gray-300 mt-0.5">なし</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Toggle Controls Grid -->
+            <div class="bg-cyber-card border border-cyber-border rounded-xl p-5 shadow-lg space-y-4">
+                <h2 class="text-sm font-semibold uppercase tracking-wider text-gray-400 flex items-center gap-2">
+                    <i class="fa-solid fa-sliders text-teal-400"></i> 保護機能設定モジュール
+                </h2>
+
+                <div class="space-y-3">
+                    
+                    <!-- Toggle 1: Keyboard Block -->
+                    <div class="flex items-center justify-between p-3.5 rounded-lg bg-gray-900/60 border border-gray-800 hover:border-gray-700 transition">
+                        <div class="flex items-center gap-3">
+                            <div class="p-2 rounded bg-indigo-500/10 text-indigo-400 text-lg">
+                                <i class="fa-solid fa-keyboard"></i>
+                            </div>
+                            <div>
+                                <div class="text-sm font-medium text-white">ショートカットキーブロック</div>
+                                <div class="text-xs text-gray-400">F12, Ctrl+Shift+I/J/C, Ctrl+U の無効化</div>
+                            </div>
+                        </div>
+                        <label class="relative inline-flex items-center cursor-pointer">
+                            <input type="checkbox" id="toggle-keyboard" class="sr-only peer" checked>
+                            <div class="w-11 h-6 bg-gray-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-teal-500"></div>
+                        </label>
+                    </div>
+
+                    <!-- Toggle 2: Context Menu -->
+                    <div class="flex items-center justify-between p-3.5 rounded-lg bg-gray-900/60 border border-gray-800 hover:border-gray-700 transition">
+                        <div class="flex items-center gap-3">
+                            <div class="p-2 rounded bg-amber-500/10 text-amber-400 text-lg">
+                                <i class="fa-solid fa-mouse"></i>
+                            </div>
+                            <div>
+                                <div class="text-sm font-medium text-white">右クリックメニュー無効化</div>
+                                <div class="text-xs text-gray-400">「検証(Inspect)」を防ぐコンテキストメニュー制限</div>
+                            </div>
+                        </div>
+                        <label class="relative inline-flex items-center cursor-pointer">
+                            <input type="checkbox" id="toggle-contextmenu" class="sr-only peer" checked>
+                            <div class="w-11 h-6 bg-gray-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-teal-500"></div>
+                        </label>
+                    </div>
+
+                    <!-- Toggle 3: Debugger Loop -->
+                    <div class="flex items-center justify-between p-3.5 rounded-lg bg-gray-900/60 border border-gray-800 hover:border-gray-700 transition">
+                        <div class="flex items-center gap-3">
+                            <div class="p-2 rounded bg-rose-500/10 text-rose-400 text-lg">
+                                <i class="fa-solid fa-bug"></i>
+                            </div>
+                            <div>
+                                <div class="text-sm font-medium text-white">デバッガーループ (Debugger Anti-Analysis)</div>
+                                <div class="text-xs text-gray-400">DevToolsが開いた際、`debugger`ステートメントでフリーズ</div>
+                            </div>
+                        </div>
+                        <label class="relative inline-flex items-center cursor-pointer">
+                            <input type="checkbox" id="toggle-debugger" class="sr-only peer">
+                            <div class="w-11 h-6 bg-gray-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-teal-500"></div>
+                        </label>
+                    </div>
+
+                    <!-- Toggle 4: Dimension Detection -->
+                    <div class="flex items-center justify-between p-3.5 rounded-lg bg-gray-900/60 border border-gray-800 hover:border-gray-700 transition">
+                        <div class="flex items-center gap-3">
+                            <div class="p-2 rounded bg-cyan-500/10 text-cyan-400 text-lg">
+                                <i class="fa-solid fa-ruler-combined"></i>
+                            </div>
+                            <div>
+                                <div class="text-sm font-medium text-white">ウィンドウ寸法検知</div>
+                                <div class="text-xs text-gray-400">`outerWidth/Height` と `innerWidth/Height` の差分監視</div>
+                            </div>
+                        </div>
+                        <label class="relative inline-flex items-center cursor-pointer">
+                            <input type="checkbox" id="toggle-dimensions" class="sr-only peer" checked>
+                            <div class="w-11 h-6 bg-gray-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-teal-500"></div>
+                        </label>
+                    </div>
+
+                    <!-- Toggle 5: Console Clear & Spam -->
+                    <div class="flex items-center justify-between p-3.5 rounded-lg bg-gray-900/60 border border-gray-800 hover:border-gray-700 transition">
+                        <div class="flex items-center gap-3">
+                            <div class="p-2 rounded bg-purple-500/10 text-purple-400 text-lg">
+                                <i class="fa-solid fa-terminal"></i>
+                            </div>
+                            <div>
+                                <div class="text-sm font-medium text-white">コンソール・クリーンアップ & ログ妨害</div>
+                                <div class="text-xs text-gray-400">定期的な `console.clear()` と 警告ログの出力</div>
+                            </div>
+                        </div>
+                        <label class="relative inline-flex items-center cursor-pointer">
+                            <input type="checkbox" id="toggle-console-flood" class="sr-only peer">
+                            <div class="w-11 h-6 bg-gray-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-teal-500"></div>
+                        </label>
+                    </div>
+
+                </div>
+            </div>
+
+            <!-- Testing Area Interactive Pad -->
+            <div class="bg-cyber-card border border-cyber-border rounded-xl p-5 shadow-lg">
+                <h2 class="text-sm font-semibold uppercase tracking-wider text-gray-400 mb-3 flex items-center gap-2">
+                    <i class="fa-solid fa-flask text-teal-400"></i> テスト操作エリア
+                </h2>
+                <p class="text-xs text-gray-400 mb-4">
+                    以下のキーボード操作や右クリックをこのページ上で実行して、制御動作を試してください。
+                </p>
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
+                    <div class="p-3 bg-gray-900 rounded-lg border border-gray-800">
+                        <kbd class="px-2 py-1 bg-gray-800 text-teal-400 font-mono text-xs rounded border border-gray-700">F12</kbd>
+                        <div class="text-xs text-gray-400 mt-2">DevToolsキー</div>
+                    </div>
+                    <div class="p-3 bg-gray-900 rounded-lg border border-gray-800">
+                        <kbd class="px-2 py-1 bg-gray-800 text-teal-400 font-mono text-xs rounded border border-gray-700">Ctrl+Shift+I</kbd>
+                        <div class="text-xs text-gray-400 mt-2">要素の検証</div>
+                    </div>
+                    <div class="p-3 bg-gray-900 rounded-lg border border-gray-800">
+                        <kbd class="px-2 py-1 bg-gray-800 text-teal-400 font-mono text-xs rounded border border-gray-700">Ctrl+U</kbd>
+                        <div class="text-xs text-gray-400 mt-2">ソース表示</div>
+                    </div>
+                    <div class="p-3 bg-gray-900 rounded-lg border border-gray-800">
+                        <kbd class="px-2 py-1 bg-gray-800 text-teal-400 font-mono text-xs rounded border border-gray-700">Right Click</kbd>
+                        <div class="text-xs text-gray-400 mt-2">副ボタンクリック</div>
+                    </div>
+                </div>
+            </div>
+
+        </section>
+
+        <!-- Right Panel: Live Logs & Code Snippets (5 cols) -->
+        <section class="lg:col-span-5 space-y-6 flex flex-col">
+            
+            <!-- Event Audit Log Panel -->
+            <div class="bg-cyber-card border border-cyber-border rounded-xl p-5 shadow-lg flex-1 flex flex-col min-h-[300px]">
+                <div class="flex items-center justify-between mb-3">
+                    <h2 class="text-sm font-semibold uppercase tracking-wider text-gray-400 flex items-center gap-2">
+                        <i class="fa-solid fa-list-check text-teal-400"></i> イベントインターセプト ログ
+                    </h2>
+                    <button id="clear-logs-btn" class="text-xs text-gray-400 hover:text-white transition">
+                        <i class="fa-solid fa-trash-can mr-1"></i> 消去
+                    </button>
+                </div>
+
+                <!-- Log Output Console Box -->
+                <div id="log-container" class="flex-1 bg-gray-950/80 border border-gray-800 rounded-lg p-3 font-mono text-xs overflow-y-auto space-y-2 max-h-[320px]">
+                    <div class="text-gray-500 italic">[システム初期化完了] 監視アクティブ...</div>
+                </div>
+            </div>
+
+            <!-- Code Implementation Tabs & Display -->
+            <div class="bg-cyber-card border border-cyber-border rounded-xl p-5 shadow-lg space-y-4">
+                <div class="flex items-center justify-between">
+                    <h2 class="text-sm font-semibold uppercase tracking-wider text-gray-400 flex items-center gap-2">
+                        <i class="fa-solid fa-code text-teal-400"></i> 実装コード例
+                    </h2>
+                    <button id="copy-code-btn" class="text-xs text-teal-400 hover:text-teal-300 font-medium flex items-center gap-1">
+                        <i class="fa-regular fa-copy"></i> コピー
+                    </button>
+                </div>
+
+                <!-- Tabs -->
+                <div class="flex gap-2 border-b border-cyber-border pb-2 text-xs">
+                    <button class="code-tab active px-3 py-1.5 rounded-lg bg-teal-500/20 text-teal-300 font-medium" data-tab="keyboard">ショートカット</button>
+                    <button class="code-tab px-3 py-1.5 rounded-lg hover:bg-gray-800 text-gray-400" data-tab="context">右クリック</button>
+                    <button class="code-tab px-3 py-1.5 rounded-lg hover:bg-gray-800 text-gray-400" data-tab="debugger">デバッガー</button>
+                    <button class="code-tab px-3 py-1.5 rounded-lg hover:bg-gray-800 text-gray-400" data-tab="detect">検知ロジック</button>
+                </div>
+
+                <!-- Code View -->
+                <div class="relative">
+                    <pre id="code-snippet-display" class="bg-gray-950 p-4 rounded-lg text-emerald-400 font-mono text-xs overflow-x-auto leading-relaxed border border-gray-800">
+// キーボードショートカットブロックの実装
+document.addEventListener('keydown', (e) => {
+  // F12キーのブロック
+  if (e.key === 'F12') {
+    e.preventDefault();
+  }
+  // Ctrl+Shift+I / J / C (DevTools)
+  if ((e.ctrlKey || e.metaKey) && e.shiftKey && ['I','J','C','i','j','c'].includes(e.key)) {
+    e.preventDefault();
+  }
+  // Ctrl+U (ソース表示)
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'u') {
+    e.preventDefault();
+  }
+});</pre>
+                </div>
+            </div>
+
+        </section>
+
+        <!-- Bottom Explanatory Section -->
+        <section class="lg:col-span-12 bg-cyber-card border border-cyber-border rounded-xl p-6 shadow-lg space-y-4">
+            <h2 class="text-base font-bold text-white flex items-center gap-2">
+                <i class="fa-solid fa-triangle-exclamation text-amber-400"></i> 技術的注意事項 & セキュリティ解説
+            </h2>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6 text-sm text-gray-300">
+                <div class="space-y-2">
+                    <h3 class="font-semibold text-teal-400">1. クライアントサイド制限の限界</h3>
+                    <p class="text-xs leading-relaxed text-gray-400">
+                        JavaScriptによるDevToolsのブロックはクライアント側で動作するため、JavaScriptを無効化されたり、Browser ExtensionやProxy（Burp Suite等）を使用されると簡単にバイパス（迂回）されます。
+                    </p>
+                </div>
+                <div class="space-y-2">
+                    <h3 class="font-semibold text-teal-400">2. 誤検知とユーザー体験 (UX)</h3>
+                    <p class="text-xs leading-relaxed text-gray-400">
+                        画面サイズの差分検知は、ブラウザのサイドバー、Zoom設定、レスポンシブデザイン確認ツール等でも誤反応します。過度な制限は一般ユーザーの利便性を低下させるリスクがあります。
+                    </p>
+                </div>
+                <div class="space-y-2">
+                    <h3 class="font-semibold text-teal-400">3. 本質的なセキュリティ対策</h3>
+                    <p class="text-xs leading-relaxed text-gray-400">
+                        「ソースコードを見せない」ことによる難読化（Obfuscation）は難読化に過ぎません。機密ロジックやAPIキーはクライアントに置かず、必ずサーバーサイドで検証・実行してください。
+                    </p>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- JavaScript Implementation -->
+    <script>
+        // Global State Configuration
+        const state = {
+            keyboardBlock: true,
+            contextMenuBlock: true,
+            debuggerLoop: false,
+            dimensionDetect: true,
+            consoleFlood: false,
+            isDevToolsOpen: false
+        };
+
+        // DOM Element Cache
+        const logContainer = document.getElementById('log-container');
+        const devtoolsStatusText = document.getElementById('devtools-status-text');
+        const globalStatusBadge = document.getElementById('global-status-badge');
+        const statusIconBox = document.getElementById('status-icon-box');
+        const dimDiffVal = document.getElementById('dim-diff-val');
+        const activeDetectorsCount = document.getElementById('active-detectors-count');
+        const lastBlockTime = document.getElementById('last-block-time');
+        const codeDisplay = document.getElementById('code-snippet-display');
+
+        // Code Snippets Data
+        const codeSnippets = {
+            keyboard: `// キーボードショートカットブロックの実装
+document.addEventListener('keydown', (e) => {
+  // F12キーのブロック
+  if (e.key === 'F12') {
+    e.preventDefault();
+  }
+  // Ctrl+Shift+I / J / C (DevTools)
+  if ((e.ctrlKey || e.metaKey) && e.shiftKey && ['I','J','C','i','j','c'].includes(e.key)) {
+    e.preventDefault();
+  }
+  // Ctrl+U (ソース表示)
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'u') {
+    e.preventDefault();
+  }
+});`,
+            context: `// 右クリック（コンテキストメニュー）の防止
+document.addEventListener('contextmenu', (e) => {
+  e.preventDefault();
+  console.log('右クリックがブロックされました');
+});`,
+            debugger: `// デバッガーループ (DevToolsが開くと停止するステートメント)
+setInterval(() => {
+  const startTime = performance.now();
+  // アノニマス関数内でdebuggerを評価
+  (function() { return false; })["constructor"]("debugger")();
+  const endTime = performance.now();
+  
+  // debuggerで一時停止された場合の時間を計測して検知
+  if (endTime - startTime > 100) {
+    console.warn('DevTools のデバッガーによる停止を検知しました');
+  }
+}, 1000);`,
+            detect: `// ウィンドウ外形と内径の差分によるDevTools検知
+function checkDevTools() {
+  const widthThreshold = window.outerWidth - window.innerWidth > 160;
+  const heightThreshold = window.outerHeight - window.innerHeight > 160;
+  
+  if (widthThreshold || heightThreshold) {
+    return true; // DevToolsが開いている可能性が高い
+  }
+  return false;
+}
+
+window.addEventListener('resize', checkDevTools);`
+        };
+
+        // Logger Function
+        function addLog(message, type = 'info') {
+            const timeStr = new Date().toLocaleTimeString('ja-JP', { hour12: false });
+            const logItem = document.createElement('div');
+            
+            let colorClass = 'text-gray-300';
+            let icon = 'fa-info-circle';
+
+            if (type === 'block') {
+                colorClass = 'text-amber-400';
+                icon = 'fa-ban';
+                lastBlockTime.textContent = timeStr;
+            } else if (type === 'detect') {
+                colorClass = 'text-rose-400 font-bold';
+                icon = 'fa-triangle-exclamation';
+            } else if (type === 'success') {
+                colorClass = 'text-emerald-400';
+                icon = 'fa-check-circle';
+            }
+
+            logItem.className = `flex items-start gap-2 ${colorClass}`;
+            logItem.innerHTML = `<span class="text-gray-600 font-mono">[${timeStr}]</span> <i class="fa-solid ${icon} mt-0.5"></i> <span>${message}</span>`;
+            
+            logContainer.prepend(logItem);
+
+            // Limit log count
+            if (logContainer.children.length > 50) {
+                logContainer.removeChild(logContainer.lastChild);
+            }
+        }
+
+        // Keyboard Shortcut Handler
+        document.addEventListener('keydown', (e) => {
+            if (!state.keyboardBlock) return;
+
+            const key = e.key;
+            const isCtrlOrCmd = e.ctrlKey || e.metaKey;
+
+            // F12
+            if (key === 'F12') {
+                e.preventDefault();
+                addLog('F12 (開発者ツールショートカット) をブロックしました', 'block');
+                return false;
+            }
+
+            // Ctrl+Shift+I, J, C
+            if (isCtrlOrCmd && e.shiftKey && ['I','J','C','i','j','c'].includes(key)) {
+                e.preventDefault();
+                addLog(`ショートカット (${isCtrlOrCmd ? 'Ctrl/Cmd' : ''}+Shift+${key.toUpperCase()}) をブロックしました`, 'block');
+                return false;
+            }
+
+            // Ctrl+U (View Source)
+            if (isCtrlOrCmd && (key === 'u' || key === 'U')) {
+                e.preventDefault();
+                addLog('Ctrl+U (ページソース表示) をブロックしました', 'block');
+                return false;
+            }
+        });
+
+        // Context Menu Handler
+        document.addEventListener('contextmenu', (e) => {
+            if (!state.contextMenuBlock) return;
+            e.preventDefault();
+            addLog('右クリック（コンテキストメニュー）をブロックしました', 'block');
+            return false;
+        });
+
+        // DevTools Detection logic
+        function updateDevToolsStatus(isDetected, reason = '') {
+            if (state.isDevToolsOpen === isDetected) return;
+            state.isDevToolsOpen = isDetected;
+
+            if (isDetected) {
+                devtoolsStatusText.textContent = `検知中 (${reason})`;
+                devtoolsStatusText.className = 'text-2xl font-bold text-rose-400 mt-1';
+                
+                globalStatusBadge.className = 'px-3 py-1 rounded-full text-xs font-semibold bg-rose-500/10 text-rose-400 border border-rose-500/30 flex items-center gap-2';
+                globalStatusBadge.innerHTML = '<span class="w-2 h-2 rounded-full bg-rose-500 animate-ping"></span> DevTools 検出済み!';
+                
+                statusIconBox.className = 'p-3 rounded-xl bg-rose-500/10 text-rose-400 text-2xl';
+                statusIconBox.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i>';
+
+                addLog(`DevToolsの起動を検知しました: ${reason}`, 'detect');
+            } else {
+                devtoolsStatusText.textContent = '安全 (DevTools 非表示)';
+                devtoolsStatusText.className = 'text-2xl font-bold text-white mt-1';
+                
+                globalStatusBadge.className = 'px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 flex items-center gap-2';
+                globalStatusBadge.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> DevTools 未検出';
+                
+                statusIconBox.className = 'p-3 rounded-xl bg-emerald-500/10 text-emerald-400 text-2xl';
+                statusIconBox.innerHTML = '<i class="fa-solid fa-circle-check"></i>';
+
+                addLog('DevToolsが閉じられたことを検知しました', 'success');
+            }
+        }
+
+        // Monitor window dimensions difference
+        function checkDimensions() {
+            if (!state.dimensionDetect) {
+                dimDiffVal.textContent = '監視オフ';
+                return;
+            }
+
+            const widthDiff = Math.abs(window.outerWidth - window.innerWidth);
+            const heightDiff = Math.abs(window.outerHeight - window.innerHeight);
+            const maxDiff = Math.max(widthDiff, heightDiff);
+
+            dimDiffVal.textContent = `${maxDiff}px`;
+
+            // Threshold: typically DevTools dock panel occupies > 160px
+            const threshold = 160;
+            if (widthDiff > threshold || heightDiff > threshold) {
+                updateDevToolsStatus(true, 'ウィンドウ差分検知');
+            } else {
+                if (state.isDevToolsOpen && !checkDebuggerDelay()) {
+                    updateDevToolsStatus(false);
+                }
+            }
+        }
+
+        let debuggerDetected = false;
+        function checkDebuggerDelay() {
+            if (!state.debuggerLoop) return false;
+            
+            const start = performance.now();
+            // Call debugger
+            try {
+                (function() { return false; })["constructor"]("debugger")();
+            } catch(e) {}
+            const end = performance.now();
+
+            if (end - start > 100) {
+                debuggerDetected = true;
+                updateDevToolsStatus(true, 'デバッガー一時停止');
+                return true;
+            } else {
+                debuggerDetected = false;
+            }
+            return false;
+        }
+
+        // Loop Timers
+        setInterval(() => {
+            checkDimensions();
+            checkDebuggerDelay();
+
+            // Console flood / clear option
+            if (state.consoleFlood) {
+                console.clear();
+                console.log('%c⚠️ WARNING: This browser session is under security audit.', 'color: red; font-size: 20px; font-weight: bold;');
+            }
+        }, 800);
+
+        window.addEventListener('resize', checkDimensions);
+
+        // UI Control Toggles Listener
+        document.getElementById('toggle-keyboard').addEventListener('change', (e) => {
+            state.keyboardBlock = e.target.checked;
+            addLog(`ショートカットブロックを ${state.keyboardBlock ? '有効' : '無効'} にしました`);
+            updateActiveCount();
+        });
+
+        document.getElementById('toggle-contextmenu').addEventListener('change', (e) => {
+            state.contextMenuBlock = e.target.checked;
+            addLog(`右クリック制限を ${state.contextMenuBlock ? '有効' : '無効'} にしました`);
+            updateActiveCount();
+        });
+
+        document.getElementById('toggle-debugger').addEventListener('change', (e) => {
+            state.debuggerLoop = e.target.checked;
+            addLog(`デバッガーループを ${state.debuggerLoop ? '有効' : '無効'} にしました`);
+            updateActiveCount();
+        });
+
+        document.getElementById('toggle-dimensions').addEventListener('change', (e) => {
+            state.dimensionDetect = e.target.checked;
+            addLog(`ウィンドウ寸法検知を ${state.dimensionDetect ? '有効' : '無効'} にしました`);
+            updateActiveCount();
+        });
+
+        document.getElementById('toggle-console-flood').addEventListener('change', (e) => {
+            state.consoleFlood = e.target.checked;
+            addLog(`コンソールクリア・スパムを ${state.consoleFlood ? '有効' : '無効'} にしました`);
+            updateActiveCount();
+        });
+
+        function updateActiveCount() {
+            const count = [state.keyboardBlock, state.contextMenuBlock, state.debuggerLoop, state.dimensionDetect, state.consoleFlood].filter(Boolean).length;
+            activeDetectorsCount.textContent = `${count} / 5 稼働中`;
+        }
+
+        // Reset Button
+        document.getElementById('reset-all-btn').addEventListener('click', () => {
+            document.getElementById('toggle-keyboard').checked = true;
+            document.getElementById('toggle-contextmenu').checked = true;
+            document.getElementById('toggle-debugger').checked = false;
+            document.getElementById('toggle-dimensions').checked = true;
+            document.getElementById('toggle-console-flood').checked = false;
+
+            state.keyboardBlock = true;
+            state.contextMenuBlock = true;
+            state.debuggerLoop = false;
+            state.dimensionDetect = true;
+            state.consoleFlood = false;
+
+            updateActiveCount();
+            addLog('設定をリセットしました');
+        });
+
+        // Clear Logs
+        document.getElementById('clear-logs-btn').addEventListener('click', () => {
+            logContainer.innerHTML = '';
+            addLog('ログを消去しました');
+        });
+
+        // Code Snippet Tabs Switching
+        document.querySelectorAll('.code-tab').forEach(tab => {
+            tab.addEventListener('click', () => {
+                document.querySelectorAll('.code-tab').forEach(t => {
+                    t.className = 'code-tab px-3 py-1.5 rounded-lg hover:bg-gray-800 text-gray-400';
+                });
+                tab.className = 'code-tab active px-3 py-1.5 rounded-lg bg-teal-500/20 text-teal-300 font-medium';
+                
+                const tabKey = tab.getAttribute('data-tab');
+                codeDisplay.textContent = codeSnippets[tabKey] || '';
+            });
+        });
+
+        // Copy Code Button
+        document.getElementById('copy-code-btn').addEventListener('click', () => {
+            const textToCopy = codeDisplay.textContent;
+            
+            // Clipboard fallback logic
+            const textarea = document.createElement('textarea');
+            textarea.value = textToCopy;
+            document.body.appendChild(textarea);
+            textarea.select();
+            try {
+                document.execCommand('copy');
+                addLog('サンプルコードをクリップボードにコピーしました', 'success');
+            } catch (err) {
+                addLog('コピーに失敗しました', 'block');
+            }
+            document.body.removeChild(textarea);
+        });
+
+        // Initial Run
+        checkDimensions();
+    </script>
+</body>
+</html>
